@@ -44,16 +44,38 @@ class ProductController extends Controller
     }
     public function store(Request $request)
     {
-        // 1. Validasi Input
-        $validator = Validator::make($request->all(), [
-            'seller_id'     => 'required|integer', // Wajib ada karena Foreign Key
-            'name'          => 'required|string|max:255',
-            'base_price'    => 'required|numeric',
-            'description'   => 'nullable|string',
-            'is_published'  => 'boolean'
+        // Normalisasi Input: Support English field names (fallback)
+        $data = $request->all();
+
+        // Map 'name' -> 'nama_produk'
+        if (!isset($data['nama_produk']) && isset($data['name'])) {
+            $data['nama_produk'] = $data['name'];
+        }
+        // Map 'price' or 'base_price' -> 'harga'
+        if (!isset($data['harga'])) {
+            if (isset($data['price'])) {
+                $data['harga'] = $data['price'];
+            } elseif (isset($data['base_price'])) {
+                $data['harga'] = $data['base_price'];
+            }
+        }
+        // Map 'stock' -> 'stok'
+        if (!isset($data['stok']) && isset($data['stock'])) {
+            $data['stok'] = $data['stock'];
+        }
+
+        // Merge normalized data back to request so we can access it later
+        $request->merge($data);
+
+        // 1. Validasi Input sesuai gambar Postman
+        $validator = Validator::make($data, [
+            'seller_id'     => 'nullable|integer', // Optional, default ke 1 jika tidak ada
+            'nama_produk'   => 'required|string|max:255',
+            'harga'         => 'required|numeric',
+            'stok'          => 'required|integer|min:0',
+            'description'   => 'nullable|string'
         ]);
 
-        // 2. Jika validasi gagal, kembalikan pesan error
         if ($validator->fails()) {
             return response()->json([
                 'status'  => false,
@@ -62,38 +84,59 @@ class ProductController extends Controller
             ], 422);
         }
 
-        // 3. Simpan data ke database
-        // Pastikan $fillable di Model Product sudah diisi agar ini berfungsi
-        $product = Product::create($request->all());
+        // 2. Simpan data ke database dengan pemetaan (mapping)
+        $product = Product::create([
+            'seller_id'    => $request->seller_id ?? 1,
+            'name'         => $request->nama_produk,
+            'base_price'   => $request->harga,
+            'stock'        => $request->stok,
+            'description'  => $request->description,
+            'is_published' => true
+        ]);
 
-        // 4. Berikan respon sukses
         return response()->json([
             'status'  => true,
             'message' => 'Berhasil menambahkan produk baru',
             'data'    => $product
-        ], 201); // 201 Created
+        ], 201);
     }
+
     public function update(Request $request, $id)
     {
-        // 1. Cari data produk berdasarkan ID
         $product = Product::find($id);
 
-        // 2. Jika data tidak ditemukan
         if (!$product) {
             return response()->json([
                 'status' => false,
-                'message' => 'Produk tidak ditemukan',
-                'data' => null
+                'message' => 'Produk tidak ditemukan'
             ], 404);
         }
 
-        // 3. Validasi Input (Kita buat tidak 'required' agar bisa update sebagian saja)
-        $validator = Validator::make($request->all(), [
-            'seller_id'     => 'integer',
-            'name'          => 'string|max:255',
-            'base_price'    => 'numeric',
-            'description'   => 'string',
-            'is_published'  => 'boolean'
+        // Normalisasi Input: Support English field names (fallback)
+        $input = $request->all();
+
+        // Map 'name' -> 'nama_produk'
+        if (!isset($input['nama_produk']) && isset($input['name'])) {
+            $input['nama_produk'] = $input['name'];
+        }
+        // Map 'price' or 'base_price' -> 'harga'
+        if (!isset($input['harga'])) {
+            if (isset($input['price'])) {
+                $input['harga'] = $input['price'];
+            } elseif (isset($input['base_price'])) {
+                $input['harga'] = $input['base_price'];
+            }
+        }
+        // Map 'stock' -> 'stok'
+        if (!isset($input['stok']) && isset($input['stock'])) {
+            $input['stok'] = $input['stock'];
+        }
+
+        $validator = Validator::make($input, [
+            'nama_produk'   => 'string|max:255',
+            'harga'         => 'numeric',
+            'stok'          => 'integer|min:0',
+            'description'   => 'string'
         ]);
 
         if ($validator->fails()) {
@@ -104,9 +147,14 @@ class ProductController extends Controller
             ], 422);
         }
 
-        // 4. Update data ke database
-        // Method update() otomatis hanya mengupdate kolom yang dikirim di request
-        $product->update($request->all());
+        // Mapping update fields
+        $data = [];
+        if (isset($input['nama_produk'])) $data['name'] = $input['nama_produk'];
+        if (isset($input['harga'])) $data['base_price'] = $input['harga'];
+        if (isset($input['stok'])) $data['stock'] = $input['stok'];
+        if (isset($input['description'])) $data['description'] = $input['description'];
+
+        $product->update($data);
 
         return response()->json([
             'status' => true,

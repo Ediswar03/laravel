@@ -2,79 +2,63 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-// Import Controller
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ShippingController;
+use App\Http\Controllers\Api\HealthCheckController;
+use App\Http\Controllers\AuditLogController;
 
-/*
-|--------------------------------------------------------------------------
-| API Routes
-|--------------------------------------------------------------------------
-*/
+// ==================== PUBLIC ROUTES ====================
 
-// =================================================================
-// 1. ROUTE PUBLIC (Bisa diakses Tanpa Login)
-// =================================================================
+// Health Check (No Auth Required)
+Route::get('/health', [HealthCheckController::class, 'check']);
 
-// A. Solusi Error "Route [login] not defined"
-// Route ini hanya penampung jika user belum login & Laravel mencoba redirect.
+// Login fallback untuk unauthorized request
 Route::get('/login', function () {
     return response()->json([
         'status' => false,
-        'message' => 'Akses Ditolak. Silakan login terlebih dahulu (Bearer Token tidak valid).'
+        'message' => 'Unauthorized'
     ], 401);
 })->name('login');
 
-// B. Authentication
+// Authentication
+Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
-Route::post('/register', [AuthController::class, 'register']); // (Opsional) Jika Anda punya fitur register
 
-// C. Product (Read Only) 
-// Tamu boleh melihat produk tanpa harus login
+// Public Products (Read Only)
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{id}', [ProductController::class, 'show']);
 
+// Public Audit Logs
+Route::get('/audit-logs', [AuditLogController::class, 'index']);
 
-// =================================================================
-// 2. ROUTE PROTECTED (Wajib Login & Pakai Token Bearer)
-// =================================================================
+// ==================== PROTECTED ROUTES ====================
 Route::middleware('auth:sanctum')->group(function () {
-
-    // --- User Profile & Logout ---
+    
+    // User Profile & Logout
+    Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
-    Route::post('/logout', [AuthController::class, 'logout']); // (Opsional) Tambahkan method logout di AuthController
 
-
-    // --- Modul 1: Product (Create, Update, Delete) ---
-    // Hanya user login (atau admin) yang boleh utak-atik data
+    // Products (Create, Update, Delete - Auth Required)
     Route::post('/products', [ProductController::class, 'store']);
     Route::put('/products/{id}', [ProductController::class, 'update']);
     Route::delete('/products/{id}', [ProductController::class, 'destroy']);
 
-
-    // --- Modul 2: Categories ---
-    // Menggunakan apiResource (Otomatis handle index, store, show, update, destroy)
+    // Categories
     Route::apiResource('categories', CategoryController::class);
 
-
-    // --- Modul 3: Orders (Transaksi) ---
-    // PENTING: Urutan route sangat berpengaruh!
-    
-    // 1. Route Khusus (Static) ditaruh PALING ATAS
+    // Orders
     Route::get('/orders/high-value', [OrderController::class, 'highValueOrders']);
-
-    // 2. Route Umum
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store']);
-    
-    // 3. Route dengan Parameter Dinamis ({id}) ditaruh PALING BAWAH
-    // Agar "high-value" tidak dianggap sebagai "id"
-    Route::get('/orders/{id}', [OrderController::class, 'show']);   // Lihat detail order
-    Route::put('/orders/{id}', [OrderController::class, 'update']); // Update status/revisi
-    Route::delete('/orders/{id}', [OrderController::class, 'destroy']); // Hapus order
+    Route::get('/orders/{id}', [OrderController::class, 'show']);
+    Route::put('/orders/{id}', [OrderController::class, 'update']);
+    Route::delete('/orders/{id}', [OrderController::class, 'destroy']);
 
+    // Shipping Monitoring (View)
+    Route::get('/shipping-monitoring', [ShippingController::class, 'monitor']);
 });

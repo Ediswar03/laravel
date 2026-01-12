@@ -22,6 +22,7 @@ class Product extends Model
         'name',
         'description',
         'base_price',
+        'stock',
         'is_published'
     ];
 }
